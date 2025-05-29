@@ -16,20 +16,18 @@
   <body data-sveltekit-preload-data="hover">
     <div style="display: contents">%sveltekit.body%</div>
 
-    <!-- 100% privacy-first analytics -->
+    <script>
+      window.plausible =
+        window.plausible ||
+        function () {
+          (window.plausible.q = window.plausible.q || []).push(arguments);
+        };
+    </script>
     <script
-      async
       defer
-      data-collect-dnt="true"
-      src="https://simple.jerbot.games/latest.js"
+      data-domain="jerbot.games"
+      data-api="https://plausible.aomstats.io/api/event"
+      src="https://plausible.aomstats.io/js/script.js"
     ></script>
-    <script async defer src="https://simple.jerbot.games/auto-events.js"></script>
-    <noscript>
-      <img
-        src="https://simple.jerbot.games/noscript.gif"
-        alt=""
-        referrerpolicy="no-referrer-when-downgrade"
-      />
-    </noscript>
   </body>
 </html>

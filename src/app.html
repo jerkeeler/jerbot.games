@@ -11,19 +11,21 @@
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <link rel="sitemap" type="application/xml" href="%sveltekit.assets%/sitemap.xml" />
 
+    <!-- Privacy-friendly analytics by Plausible -->
+    <script async src="https://stats.jerbot.games/js/script.js"></script>
     <script>
       window.plausible =
         window.plausible ||
         function () {
           (window.plausible.q = window.plausible.q || []).push(arguments);
         };
+      window.plausible.init =
+        window.plausible.init ||
+        function (options) {
+          window.plausible.o = options || {};
+        };
+      window.plausible.init({ endpoint: 'https://stats.jerbot.games/api/event' });
     </script>
-    <script
-      defer
-      data-domain="jerbot.games"
-      data-api="https://plausible.aomstats.io/api/event"
-      src="https://plausible.aomstats.io/js/script.js"
-    ></script>
 
     %sveltekit.head%
   </head>

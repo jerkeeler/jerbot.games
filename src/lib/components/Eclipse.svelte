@@ -56,7 +56,7 @@
     overflow: hidden;
     pointer-events: none;
     isolation: isolate;
-    background: #02050a;
+    background: var(--sky);
   }
 
   canvas,

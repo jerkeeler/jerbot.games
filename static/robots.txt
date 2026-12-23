@@ -3,4 +3,3 @@ Allow: /
 Disallow: /contact/success
 Disallow: /admin
 Sitemap: https://jerbot.games/sitemap.xml
-Host: https://jerbot.games

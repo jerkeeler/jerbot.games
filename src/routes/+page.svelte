@@ -36,6 +36,24 @@
     }
   ];
 
+  const url = 'https://jerbot.games/';
+  const title = 'jerbot | Twitch, Discord and Steam';
+  const description = 'Watch jerbot on Twitch, chat on Discord, and connect on Steam.';
+  const image = url + 'jerbot-eclipse.png';
+  const imageAlt =
+    'Discord, Twitch and Steam icons centered in a solar eclipse against a starry sky.';
+  const website = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'jerbot',
+    url,
+    author: {
+      '@type': 'Person',
+      name: 'jerbot',
+      sameAs: links.map((link) => link.href)
+    }
+  };
+
   type Link = (typeof links)[number];
   let hovered: Link | undefined;
   let focused: Link | undefined;
@@ -69,6 +87,33 @@
   onDestroy(reset);
 </script>
 
+<svelte:head>
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <meta name="robots" content="max-image-preview:large" />
+  <link rel="canonical" href={url} />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content={website.name} />
+  <meta property="og:url" content={url} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content={image} />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content={imageAlt} />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={image} />
+  <meta name="twitter:image:alt" content={imageAlt} />
+
+  <svelte:element this="script" type="application/ld+json">{JSON.stringify(website)}</svelte:element
+  >
+</svelte:head>
+
 <svelte:window on:pagehide={reset} />
 
 <main
@@ -79,6 +124,7 @@
   style:--pull-x={String(active?.x ?? 0)}
   style:--pull-y={String(active?.y ?? 0)}
 >
+  <h1 class="sr-only">jerbot</h1>
   <div
     bind:this={stage}
     class="absolute inset-0 grid place-items-center"

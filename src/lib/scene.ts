@@ -92,6 +92,24 @@ export function plumeAt(event: Ejection, time: number, width: number, height: nu
 export type Target = { x: number; y: number };
 export type Lens = Target & { strength: number };
 
+// Offset the orbit without changing it. The pull peaks at 9.2px, 60px from the pointer.
+export function updateGravity(offset: Target, dx: number, dy: number, elapsed: number) {
+  const falloff = 1 - (dx * dx + dy * dy) / 18000;
+  if (falloff <= 0) {
+    if (!offset.x && !offset.y) return;
+    const decay = Math.exp(-elapsed / 220);
+    offset.x *= decay;
+    offset.y *= decay;
+    if (Math.abs(offset.x) + Math.abs(offset.y) < 0.01) offset.x = offset.y = 0;
+    return;
+  }
+
+  const pull = 0.24 * falloff ** 2;
+  const blend = 1 - Math.exp(-elapsed / 135);
+  offset.x += (dx * pull - offset.x) * blend;
+  offset.y += (dy * pull - offset.y) * blend;
+}
+
 // Ease between icons and let the field relax in place on exit.
 export function updateLens(lens: Lens, target: Target | undefined, elapsed: number) {
   const blend = 1 - Math.exp(-elapsed / 180);

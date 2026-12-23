@@ -1,5 +1,6 @@
 import {
   attraction,
+  updateGravity,
   updateLens,
   type Lens,
   type Target,
@@ -203,7 +204,7 @@ function createStars(width: number, height: number, seed: number) {
       y: Math.sin(angle) * distance,
       size: 0.5 + random() ** 2 * 0.7,
       color: ['#b1d9ff', '#ffffff', '#a0bcff', '#ffd3a1'][i % 4],
-      light: 0
+      offset: { x: 0, y: 0 }
     });
   }
   return stars;
@@ -213,6 +214,7 @@ function moveStars(
   ctx: Context,
   stars: ReturnType<typeof createStars>,
   time: number,
+  elapsed: number,
   pointer: Target,
   lens: Lens,
   diskRadius: number
@@ -232,20 +234,9 @@ function moveStars(
       x += dx * pull;
       y += dy * pull;
     }
-    const distance = (x - pointer.x) ** 2 + (y - pointer.y) ** 2;
-    const light = Math.max(0, 1 - distance / 18000) ** 2;
-    s.light += (light - s.light) * (light > s.light ? 0.16 : 0.065);
-    const twinkle = 0.74 + 0.23 * Math.sin(i * 7 + time * (0.35 + s.size * 0.4));
-    ctx.globalAlpha = Math.min(1, twinkle + s.light);
-    star(ctx, x, y, s.size, s.color, stretch, direction);
-    if (s.light > 0.02) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.globalAlpha = s.light * 0.36;
-      glow(ctx, 14, s.color);
-      glow(ctx, 4, 'white');
-      ctx.restore();
-    }
+    updateGravity(s.offset, pointer.x - x, pointer.y - y, elapsed);
+    ctx.globalAlpha = 0.74 + 0.23 * Math.sin(i * 7 + time * (0.35 + s.size * 0.4));
+    star(ctx, x + s.offset.x, y + s.offset.y, s.size, s.color, stretch, direction);
   }
   ctx.globalAlpha = 1;
 }
@@ -373,11 +364,12 @@ export function animateSky(
     if (!ctx) return;
     if (!reduced.matches) frame = requestAnimationFrame(render);
     if (previous && now - previous < 32) return;
-    updateLens(lens, reduced.matches ? undefined : getTarget(), previous ? now - previous : 0);
+    const elapsed = previous ? now - previous : 0;
+    updateLens(lens, reduced.matches ? undefined : getTarget(), elapsed);
     previous = now;
     const time = reduced.matches ? 0 : (now - start) / 1000;
     ctx.clearRect(-width / 2, -height / 2, width, height);
-    moveStars(ctx, stars, time, pointer, lens, radius * scale);
+    moveStars(ctx, stars, time, elapsed, pointer, lens, radius * scale);
     ctx.save();
     ctx.scale(scale, scale);
     activeCorona(ctx, time, scene, light, lens);
@@ -399,12 +391,15 @@ export function animateSky(
     ctx.translate(width / 2, height / 2);
     scale = eclipse.clientWidth / 800;
     stars = createStars(width, height, scene.starSeed);
-    if (reduced.matches) lens.strength = 0;
+    if (reduced.matches) {
+      lens.strength = 0;
+      resetPointer();
+    }
     previous = 0;
     render(performance.now());
   }
 
-  function illuminate(event: PointerEvent) {
+  function trackPointer(event: PointerEvent) {
     if (event.pointerType === 'touch' || reduced.matches) return;
     pointer.x = event.clientX - window.innerWidth / 2;
     pointer.y = event.clientY - window.innerHeight / 2;
@@ -417,13 +412,15 @@ export function animateSky(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   reduced.addEventListener('change', resize);
-  window.addEventListener('pointermove', illuminate);
+  window.addEventListener('pointermove', trackPointer);
+  window.addEventListener('blur', resetPointer);
   document.documentElement.addEventListener('pointerleave', resetPointer);
   return () => {
     observer.disconnect();
     cancelAnimationFrame(frame);
     reduced.removeEventListener('change', resize);
-    window.removeEventListener('pointermove', illuminate);
+    window.removeEventListener('pointermove', trackPointer);
+    window.removeEventListener('blur', resetPointer);
     document.documentElement.removeEventListener('pointerleave', resetPointer);
   };
 }

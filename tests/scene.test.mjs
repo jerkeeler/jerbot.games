@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   attraction,
+  updateGravity,
   updateLens,
   createScene,
   orbitSeconds,
@@ -9,6 +10,31 @@ import {
   randomSequence,
   rayAt
 } from '../src/lib/scene.ts';
+
+test('cursor gravity pulls inward within the former light radius and never exceeds 10px', () => {
+  for (let distance = 0; distance <= 150; distance++) {
+    const offset = { x: 0, y: 0 };
+    updateGravity(offset, -distance * 0.6, distance * 0.8, 5000);
+    const shift = Math.hypot(offset.x, offset.y);
+    assert.ok(shift < 10);
+    if (distance === 60) assert.ok(shift > 9);
+    if (distance === 0 || distance >= 135) assert.equal(shift, 0);
+    else assert.ok(offset.x < 0 && offset.y > 0);
+  }
+});
+
+test('gravity eases independently of frame rate and releases on pointer exit', () => {
+  const offset = { x: 0, y: 0 };
+  const single = { x: 0, y: 0 };
+  for (let i = 0; i < 6; i++) updateGravity(offset, 60, 0, 30);
+  updateGravity(single, 60, 0, 180);
+  assert.ok(Math.abs(offset.x - single.x) < 1e-10);
+  assert.ok(offset.x > 0 && offset.x < 9);
+  updateGravity(offset, Infinity, Infinity, 100);
+  assert.ok(offset.x > 0 && offset.x < single.x);
+  updateGravity(offset, Infinity, Infinity, 2000);
+  assert.deepEqual(offset, { x: 0, y: 0 });
+});
 
 test('redrawing a layer preserves its details and future eruptions', () => {
   const scene = createScene(10);

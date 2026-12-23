@@ -11,34 +11,28 @@ export function randomSequence(seed: number) {
   };
 }
 
-// Tilt is measured from the outward normal. Keep the fan in the outward hemisphere.
-function burst(random: () => number, count: number) {
-  const tilt = (random() - 0.5) * 2.2;
-  const spread = 0.14 + random() * 0.32;
-  const particles = Array.from({ length: count }, () => {
-    const angle = tilt + (random() * 2 - 1) * spread;
-    return {
-      launch: random() * 0.36,
-      speed: 0.55 + random() * 0.45,
-      outward: Math.cos(angle),
-      sideways: Math.sin(angle)
-    };
-  });
-  return { tilt, particles };
+// Space the rays around the rim, then vary their reach and sway independently.
+function createRays(random: () => number) {
+  const count = 56;
+  return Array.from({ length: count }, (_, i) => ({
+    angle: ((i + random()) * turn) / count,
+    phase: random() * turn,
+    speed: 0.11 + random() * 0.21,
+    length: 106 + random() ** 2 * 178,
+    width: 56 + random() * 100,
+    tilt: (random() - 0.5) * 0.45,
+    intensity: 0.11 + random() ** 2 * 0.31
+  }));
 }
 
-export type Particle = ReturnType<typeof burst>['particles'][number];
+type Ray = ReturnType<typeof createRays>[number];
 
-// Track height above the curved rim separately from travel along it.
-export function flight(particle: Particle, progress: number, height: number) {
-  const t = (progress - particle.launch) / 0.64;
-  if (t <= 0 || t >= particle.speed) return;
-  const altitude = 4 * height * particle.outward * t * (particle.speed - t);
-  const angle = (4 * height * particle.sideways * t * particle.speed) / radius;
+export function rayAt(ray: Ray, time: number) {
+  const phase = ray.phase + time * ray.speed;
   return {
-    x: (radius + altitude) * Math.cos(angle) - radius,
-    y: (radius + altitude) * Math.sin(angle),
-    brightness: Math.sin((Math.PI * t) / particle.speed)
+    tilt: ray.tilt + 0.11 * Math.sin(phase),
+    length: ray.length * (1 + 0.14 * Math.sin(phase * 0.7)),
+    intensity: ray.intensity * (1 + 0.32 * Math.cos(phase * 0.8))
   };
 }
 
@@ -46,17 +40,6 @@ export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
   const random = randomSequence(seed);
   const nextSeed = () => Math.floor(random() * 2 ** 32);
   const initialAngle = -0.68; // Start just above two o’clock on every visit.
-  const count = 18 + Math.floor(random() * 9);
-  const jets = Array.from({ length: count }, (_, i) => ({
-    angle: initialAngle + ((i + random()) * turn) / count,
-    phase: random(),
-    duration: 8 + random() * 11,
-    height: 16 + random() * 28,
-    warm: random() < 0.65,
-    seed: nextSeed(),
-    cycle: -1,
-    particles: [] as Particle[]
-  }));
 
   function nextEjection(previousEnd = 0) {
     const start = previousEnd + (previousEnd ? 16 + random() * 26 : 4 + random() * 8);
@@ -65,16 +48,16 @@ export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
       start,
       duration: 16 + random() * 9,
       angle: sunAngle + (random() - 0.5) * 1.8,
-      spread: 4 + random() * 4,
-      strength: 0.72 + random() * 0.4,
-      ...burst(random, 220),
-      seed: nextSeed()
+      width: 0.24 + random() * 0.22,
+      tilt: (random() - 0.5) * 1.3,
+      strength: 0.72 + random() * 0.28,
+      bend: (random() - 0.5) * 0.48
     };
   }
 
   return {
     initialAngle,
-    jets,
+    rays: createRays(random),
     nextEjection,
     skySeed: nextSeed(),
     dustSeed: nextSeed(),
@@ -87,14 +70,21 @@ export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
 export type Scene = ReturnType<typeof createScene>;
 export type Ejection = ReturnType<Scene['nextEjection']>;
 
-// Refresh each jet only between bursts, when all its particles have landed.
-export function advanceJet(jet: Scene['jets'][number], time: number) {
-  const elapsed = time / jet.duration + jet.phase;
-  const cycle = Math.floor(elapsed);
-  if (jet.cycle !== cycle) {
-    const random = randomSequence(jet.seed + cycle);
-    jet.particles = burst(random, 50 + Math.floor(random() * 11)).particles;
-    jet.cycle = cycle;
-  }
-  return elapsed - cycle;
+// Let the wave travel beyond the viewport before its light dies away.
+export function plumeAt(event: Ejection, time: number, width: number, height: number) {
+  if (time <= event.start || time >= event.start + event.duration) return;
+  const progress = (time - event.start) / event.duration;
+
+  const tilt = event.tilt + event.bend * Math.sin(Math.PI * progress);
+  const dx = Math.cos(event.angle + tilt);
+  const dy = Math.sin(event.angle + tilt);
+  const edgeX = (width / 2 - Math.sign(dx) * radius * Math.cos(event.angle)) / Math.abs(dx);
+  const edgeY = (height / 2 - Math.sign(dy) * radius * Math.sin(event.angle)) / Math.abs(dy);
+  const reach = Math.min(edgeX, edgeY) * progress ** 1.4;
+  return {
+    tilt,
+    length: 110 + 3.8 * reach,
+    width: 68 + reach * event.width * 2,
+    intensity: event.strength * Math.sin(Math.PI * progress) ** 2
+  };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createScene, orbitSeconds, randomSequence } from '../src/lib/scene.ts';
+import { createScene, flight, orbitSeconds, radius, randomSequence } from '../src/lib/scene.ts';
 
 test('redrawing a layer preserves its details and future eruptions', () => {
   const scene = createScene(10);
@@ -9,14 +9,16 @@ test('redrawing a layer preserves its details and future eruptions', () => {
   const initial = stars();
   assert.deepEqual(scene.nextEjection(), replay.nextEjection());
   assert.deepEqual(stars(), initial);
-  assert.deepEqual(scene.loops, replay.loops);
+  assert.deepEqual(scene.jets, replay.jets);
   assert.deepEqual(scene.nextEjection(30), replay.nextEjection(30));
 });
 
-test('a new seed changes the light, stars, plasma loops and ejections', () => {
+test('a new seed varies the stars, plasma jets and ejections but keeps the sun in place', () => {
   const a = createScene(42);
   const b = createScene(1007);
-  for (const key of ['initialAngle', 'skySeed', 'starSeed', 'loops', 'coronaSeed']) {
+  assert.equal(a.initialAngle, b.initialAngle);
+  assert.ok(a.initialAngle < 0 && a.initialAngle > -Math.PI / 2);
+  for (const key of ['skySeed', 'starSeed', 'flareSeed', 'jets', 'coronaSeed']) {
     assert.notDeepEqual(a[key], b[key]);
   }
   assert.notDeepEqual(a.nextEjection(), b.nextEjection());
@@ -38,4 +40,19 @@ test('eruptions vary and stay near the slowly moving sun without overlapping', (
     previous = burst.seed;
     end = burst.start + burst.duration;
   }
+});
+
+test('slower particles rise from the surface, turn around and land first', () => {
+  const slow = { launch: 0.1, speed: 0.5, drift: 0.2 };
+  const at = (time) => flight(slow, time, 60, 40);
+  assert.equal(at(0), undefined);
+  const rising = at(0.18);
+  const peak = at(0.26);
+  const falling = at(0.34);
+  assert.ok(peak.x > rising.x && peak.x > falling.x);
+  assert.ok(falling.y > rising.y);
+  const landing = at(0.419999);
+  assert.ok(Math.abs(Math.hypot(radius + landing.x, landing.y) - radius) < 0.001);
+  assert.equal(at(0.43), undefined);
+  assert.ok(flight({ ...slow, speed: 1 }, 0.43, 60, 40).x > 0);
 });

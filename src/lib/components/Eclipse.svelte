@@ -16,8 +16,8 @@
     if (event.pointerType === 'touch') return;
     const x = event.clientX / window.innerWidth - 0.5;
     const y = event.clientY / window.innerHeight - 0.5;
-    sky.style.translate = `${-x * 24}px ${-y * 16}px`;
-    eclipse.style.rotate = `${(x + y) * 5}deg`;
+    sky.style.setProperty('--offset', `${-x * 24}px ${-y * 16}px`);
+    eclipse.style.setProperty('--angle', `${(x + y) * 5}deg`);
   }
 </script>
 
@@ -32,46 +32,63 @@
   .space {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     overflow: hidden;
     pointer-events: none;
+    isolation: isolate;
     background: #02050a;
   }
 
-  .sky {
+  canvas,
+  .space::before {
     position: absolute;
-    width: calc(100% + 80px);
-    height: calc(100% + 64px);
     max-width: none;
   }
 
+  .sky {
+    z-index: -1;
+    width: calc(100% + 80px);
+    height: calc(100% + 64px);
+  }
+
+  .space::before,
   .eclipse {
-    position: relative;
-    flex: none;
-    width: min(94vmin, 1400px);
-    min-width: min(138vw, 500px);
+    width: clamp(min(138vw, 138dvh, 500px), 94vmin, 1400px);
     aspect-ratio: 1;
-    max-width: none;
+  }
+
+  /* Keep the disk opaque as the corona brightens and fades. */
+  .space::before {
+    content: '';
+    transform: scale(0.625);
+    border-radius: 50%;
+    background: #010104;
+    box-shadow: 1px -1px 20px #ccaaff66;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .sky {
+      translate: var(--offset, 0px 0px);
       animation: drift 50s ease-in-out infinite alternate;
       transition: translate 1.2s ease-out;
     }
 
     .eclipse {
-      animation: sunrise 24s ease-in-out infinite alternate;
+      rotate: var(--angle, 0deg);
+      animation:
+        sunrise 24s ease-in-out infinite alternate,
+        radiance 9s ease-in-out infinite alternate;
       transition: rotate 1.5s ease-out;
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    canvas {
-      translate: none !important;
-      rotate: none !important;
+  @keyframes radiance {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.83;
     }
   }
 

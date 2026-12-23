@@ -35,7 +35,8 @@ function star(ctx: Context, x: number, y: number, size: number, color: string) {
     glow(ctx, 24, color);
     ctx.globalAlpha = 0.65;
     glow(ctx, 36, color, 0.018);
-    glow(ctx, 0.55, color, 52);
+    ctx.rotate(Math.PI / 2);
+    glow(ctx, 29, color, 0.018);
     glow(ctx, 2, 'white');
   }
   ctx.restore();
@@ -46,24 +47,15 @@ export function drawSky(canvas: HTMLCanvasElement) {
   const { clientWidth: width, clientHeight: height } = canvas;
   if (!ctx || !width || !height) return;
 
-  const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(5000000 / (width * height)));
+  const area = width * height;
+  const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(5_000_000 / area));
   canvas.width = width * scale;
   canvas.height = height * scale;
   ctx.scale(scale, scale);
+  dustLane(ctx, width, height);
+
   const random = randomSequence(47);
   const colors = ['#accfff', '#eeeaff', '#86beff', '#f8fbff', '#ffa46b'];
-  const area = width * height;
-
-  // A faint diagonal dust lane behind the larger stars.
-  ctx.fillStyle = '#86bafe';
-  for (let i = 0; i < Math.min(area / 70, 30000); i++) {
-    const x = random();
-    const spread = random() + random() + random() - 1.5;
-    const y = 0.93 - x * 0.86 + spread * 0.18 + Math.sin(x * 14) * 0.035;
-    ctx.globalAlpha = 0.035 + random() * 0.17;
-    ctx.fillRect(x * width, y * height, 0.65, 0.65);
-  }
-
   for (let i = 0; i < Math.min(area / 1250, 3500); i++) {
     ctx.globalAlpha = 0.32 + random() * 0.68;
     const size = 0.32 + random() ** 3 * 0.87;
@@ -81,29 +73,53 @@ export function drawSky(canvas: HTMLCanvasElement) {
   star(ctx, width * 0.81, height * 0.71, 1.5, '#b5d8ff');
 }
 
+function dustLane(ctx: Context, width: number, height: number) {
+  const random = randomSequence(4);
+  ctx.fillStyle = '#86bafe';
+  for (let i = 0; i < Math.min((width * height) / 80, 24000); i++) {
+    const x = random();
+    const spread = random() + random() + random() - 1.5;
+    const y = 0.93 - x * 0.86 + spread * 0.18 + Math.sin(x * 14) * 0.035;
+    ctx.globalAlpha = 0.035 + random() * 0.17;
+    ctx.fillRect(x * width, y * height, 0.65, 0.65);
+  }
+}
+
+// The disk spans 62.5% of the 800-unit canvas, matching the CSS silhouette.
 const radius = 250;
 
 function corona(ctx: Context) {
-  const random = randomSequence(82);
   // Draw in local coordinates with the sun on the right limb.
   const rim = ctx.createLinearGradient(-radius, 0, radius, 0);
-  rim.addColorStop(0, '#53488426');
-  rim.addColorStop(0.55, '#a18aff70');
-  rim.addColorStop(0.86, '#e6b9ff');
-  rim.addColorStop(0.98, '#ffe4d7');
+  rim.addColorStop(0, '#53488422');
+  rim.addColorStop(0.55, '#aa88f570');
+  rim.addColorStop(0.86, '#deb1ff');
+  rim.addColorStop(0.98, '#ffdbca');
   rim.addColorStop(1, '#fff8de');
+
+  // Fade the halo radially while preserving the variation along the limb.
+  ctx.fillStyle = rim;
+  ctx.fillRect(-360, -360, 720, 720);
+  const falloff = ctx.createRadialGradient(0, 0, radius, 0, 0, radius + 100);
+  falloff.addColorStop(0, '#ffffff88');
+  falloff.addColorStop(0.06, '#ffffff45');
+  falloff.addColorStop(0.2, '#ffffff20');
+  falloff.addColorStop(0.5, '#ffffff09');
+  falloff.addColorStop(1, 'transparent');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = falloff;
+  ctx.fillRect(-360, -360, 720, 720);
+
+  ctx.globalCompositeOperation = 'lighter';
   ctx.strokeStyle = rim;
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, 2 * Math.PI);
-  for (let i = 1; i <= 90; i++) {
-    ctx.lineWidth = i * 2;
-    ctx.globalAlpha = 0.035 * Math.exp(-i / 10) + 0.003 * Math.exp(-i / 34);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
   ctx.lineWidth = 2.6;
   ctx.stroke();
+}
 
+function prominences(ctx: Context) {
+  const random = randomSequence(82);
   // Bundles of fine plasma loops rise from neighboring points along the rim.
   for (let i = 0; i < 95; i++) {
     ctx.save();
@@ -152,9 +168,9 @@ export function drawEclipse(canvas: HTMLCanvasElement) {
   ctx.scale(2, 2);
   ctx.translate(400, 400);
   ctx.rotate(-0.68);
-  ctx.globalCompositeOperation = 'lighter';
-  lensedStars(ctx);
   corona(ctx);
+  prominences(ctx);
+  lensedStars(ctx);
 
   ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#010104';
@@ -164,12 +180,13 @@ export function drawEclipse(canvas: HTMLCanvasElement) {
 
   ctx.translate(radius, 0);
   ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, 110, '#ff784022');
-  glow(ctx, 54, '#ff843d55');
+  glow(ctx, 120, '#ff784029');
+  glow(ctx, 61, '#ff843d66');
   glow(ctx, 25, '#ff9938a8');
   glow(ctx, 12, '#ffbd72');
   glow(ctx, 6, '#ffffe6');
   ctx.rotate(0.68);
   glow(ctx, 86, '#ffbc8355', 0.015);
-  glow(ctx, 1, '#ffce9288', 42);
+  ctx.rotate(Math.PI / 2);
+  glow(ctx, 42, '#ffce9288', 0.02);
 }

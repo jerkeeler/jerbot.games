@@ -1,16 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { animateSky, drawEclipse, drawSky, orbitSeconds } from '$lib/eclipse';
+  import { animateSky, drawEclipse, drawSky } from '$lib/eclipse';
+  import { createScene, orbitSeconds } from '$lib/scene';
 
   let sky: HTMLCanvasElement;
   let activity: HTMLCanvasElement;
   let eclipse: HTMLCanvasElement;
 
   onMount(() => {
-    drawEclipse(eclipse);
-    const observer = new ResizeObserver(() => drawSky(sky));
+    const scene = createScene();
+    drawEclipse(eclipse, scene);
+    const observer = new ResizeObserver(() => drawSky(sky, scene));
     observer.observe(sky);
-    const stop = animateSky(activity, eclipse);
+    const stop = animateSky(activity, eclipse, scene);
     return () => {
       observer.disconnect();
       stop();

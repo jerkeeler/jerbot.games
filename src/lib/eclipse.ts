@@ -1,10 +1,4 @@
-// Keep the sky stable when the viewport changes.
-function randomSequence(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 2 ** 32;
-  };
-}
+import { randomSequence, type Scene, type Ejection } from './scene';
 
 type Context = CanvasRenderingContext2D;
 
@@ -42,7 +36,7 @@ function star(ctx: Context, x: number, y: number, size: number, color: string) {
   ctx.restore();
 }
 
-export function drawSky(canvas: HTMLCanvasElement) {
+export function drawSky(canvas: HTMLCanvasElement, scene: Scene) {
   const ctx = canvas.getContext('2d');
   const { clientWidth: width, clientHeight: height } = canvas;
   if (!ctx || !width || !height) return;
@@ -52,9 +46,9 @@ export function drawSky(canvas: HTMLCanvasElement) {
   canvas.width = width * scale;
   canvas.height = height * scale;
   ctx.scale(scale, scale);
-  dustLane(ctx, width, height);
+  dustLane(ctx, width, height, scene.dustSeed);
 
-  const random = randomSequence(47);
+  const random = randomSequence(scene.skySeed);
   const colors = ['#accfff', '#eeeaff', '#86beff', '#f8fbff', '#ffa46b'];
   for (let i = 0; i < Math.min(area / 2000, 2500); i++) {
     ctx.globalAlpha = 0.3 + random() * 0.56;
@@ -69,8 +63,8 @@ export function drawSky(canvas: HTMLCanvasElement) {
   }
 }
 
-function dustLane(ctx: Context, width: number, height: number) {
-  const random = randomSequence(4);
+function dustLane(ctx: Context, width: number, height: number, seed: number) {
+  const random = randomSequence(seed);
   ctx.fillStyle = '#86bafe';
   for (let i = 0; i < Math.min((width * height) / 80, 24000); i++) {
     const x = random();
@@ -83,8 +77,6 @@ function dustLane(ctx: Context, width: number, height: number) {
 
 // The disk spans 62.5% of the 800-unit canvas, matching the CSS silhouette.
 const radius = 250;
-const initialAngle = -0.68;
-export const orbitSeconds = 3600;
 
 function corona(ctx: Context) {
   // Draw in local coordinates with the sun on the right limb.
@@ -116,8 +108,7 @@ function corona(ctx: Context) {
   ctx.stroke();
 }
 
-function prominences(ctx: Context) {
-  const random = randomSequence(82);
+function prominences(ctx: Context, random: () => number) {
   // Bundles of fine plasma loops rise from neighboring points along the rim.
   for (let i = 0; i < 95; i++) {
     ctx.save();
@@ -141,8 +132,7 @@ function prominences(ctx: Context) {
   }
 }
 
-function lensedStars(ctx: Context) {
-  const random = randomSequence(75);
+function lensedStars(ctx: Context, random: () => number) {
   // Stretch background points tangentially as they approach the limb.
   for (let i = 0; i < 160; i++) {
     const distance = 6 + random() ** 2 * 95;
@@ -158,17 +148,18 @@ function lensedStars(ctx: Context) {
   ctx.globalAlpha = 1;
 }
 
-export function drawEclipse(canvas: HTMLCanvasElement) {
+export function drawEclipse(canvas: HTMLCanvasElement, scene: Scene) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   canvas.width = canvas.height = 1600;
   ctx.scale(2, 2);
   ctx.translate(400, 400);
-  ctx.rotate(initialAngle);
+  const random = randomSequence(scene.coronaSeed);
+  ctx.rotate(scene.initialAngle);
   corona(ctx);
-  prominences(ctx);
-  lensedStars(ctx);
+  prominences(ctx, random);
+  lensedStars(ctx, random);
 
   ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#010104';
@@ -183,20 +174,22 @@ export function drawEclipse(canvas: HTMLCanvasElement) {
   glow(ctx, 25, '#ff9938a8');
   glow(ctx, 12, '#ffbd72');
   glow(ctx, 6, '#ffffe6');
-  ctx.rotate(-initialAngle);
+  ctx.rotate(-scene.initialAngle);
   glow(ctx, 86, '#ffbc8355', 0.015);
   ctx.rotate(Math.PI / 2);
   glow(ctx, 42, '#ffce9288', 0.02);
 }
 
-function createStars(width: number, height: number) {
-  const random = randomSequence(109);
+function createStars(width: number, height: number, seed: number) {
+  const random = randomSequence(seed);
   const extent = Math.hypot(width, height) / 2;
-  const stars = [
-    { x: -0.33 * width, y: 0.35 * height, size: 1.6, color: '#ffa476' },
-    { x: 0.25 * width, y: -0.34 * height, size: 1.7, color: '#93ccff' },
-    { x: 0.31 * width, y: 0.21 * height, size: 1.5, color: '#b5d8ff' }
-  ];
+  // Give each bright star its own region, clear of the center.
+  const stars = ['#ffa476', '#93ccff', '#b5d8ff'].map((color, i) => ({
+    x: (i === 0 ? -1 : 1) * width * (0.22 + random() * 0.2),
+    y: (i === 1 ? -1 : 1) * height * (0.24 + random() * 0.17),
+    size: 1.5 + random() * 0.2,
+    color
+  }));
   for (let i = 0; i < Math.min(extent ** 2 / 900, 2200); i++) {
     const angle = random() * Math.PI * 2;
     const distance = Math.sqrt(random()) * extent;
@@ -249,9 +242,10 @@ function plasma(
   width: number,
   bend: number,
   time: number,
-  strands: number
+  strands: number,
+  seed: number
 ) {
-  const random = randomSequence(36);
+  const random = randomSequence(seed);
   for (let i = 0; i < strands; i++) {
     const phase = random() * 6.28;
     const h = height * (0.58 + random() * 0.42 + 0.08 * Math.sin(time + phase));
@@ -265,64 +259,69 @@ function plasma(
   }
 }
 
-function activeCorona(ctx: Context, time: number) {
+function activeCorona(ctx: Context, time: number, loops: Scene['loops']) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 22; i++) {
-    const phase = time * (0.34 + 0.09 * (i % 5)) + i * 13;
+  for (const loop of loops) {
+    const phase = time * loop.speed + loop.phase;
     const lift = (0.5 + 0.5 * Math.sin(phase)) ** 2;
     ctx.save();
-    ctx.rotate(i * 2.4);
+    ctx.rotate(loop.angle);
     ctx.translate(radius - 3, 0);
-    ctx.strokeStyle = i % 3 ? '#ff9368' : '#ce95ff';
+    ctx.strokeStyle = loop.warm ? '#ff9368' : '#ce95ff';
     ctx.globalAlpha = lift * 0.17;
-    glow(ctx, 18 + lift * 17, i % 3 ? '#ff7841' : '#cc91ff');
+    glow(ctx, 18 + lift * 17, loop.warm ? '#ff7841' : '#cc91ff');
     ctx.globalAlpha = 0.018 + lift * 0.049;
     ctx.lineWidth = 0.9;
     plasma(
       ctx,
-      9 + lift * (9 + (i % 14)),
+      9 + lift * loop.height,
       8 + lift * 10,
-      18 * Math.cos(phase) + 8 * Math.sin(i),
+      18 * Math.cos(phase) + loop.lean,
       phase,
-      18
+      18,
+      loop.seed
     );
     ctx.restore();
   }
   ctx.restore();
 }
 
-function ejection(ctx: Context, time: number, width: number, height: number) {
-  if (time < 4) return;
-  const age = (time - 4) % 41;
-  if (age > 20) return;
-  const progress = age / 20;
-  // Each eruption starts at a different point near the sun and keeps its heading.
-  const launch = time - age;
-  const angle =
-    initialAngle + (launch * 2 * Math.PI) / orbitSeconds + 0.68 * Math.sin(launch * 0.06);
+function drawEjection(ctx: Context, event: Ejection, time: number, width: number, height: number) {
+  const age = time - event.start;
+  if (age < 0) return;
+  const progress = age / event.duration;
+  const { angle } = event;
   const edge = Math.min(width / Math.abs(Math.cos(angle)), height / Math.abs(Math.sin(angle))) / 2;
   const travel = (edge - radius) * progress ** 1.65;
   const length = 24 + travel * 2.3;
-  const spread = 12 + Math.sqrt(travel) * 6;
-  const intensity = Math.sin(Math.PI * progress) ** 2;
+  const spread = 12 + Math.sqrt(travel) * event.spread;
+  const intensity = event.strength * Math.sin(Math.PI * progress) ** 2;
   ctx.save();
   ctx.rotate(angle);
   ctx.translate(radius - 4, 0);
+  ctx.scale(1, event.lean);
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = intensity * 0.41;
   glow(ctx, 98, '#ff6d27');
   ctx.lineWidth = 1.1;
   ctx.globalAlpha = intensity * 0.046;
   ctx.strokeStyle = '#ff7b43';
-  plasma(ctx, length * 0.55, spread * 0.6, -spread * 0.38, age * 0.22, 74);
-  solarWind(ctx, length, spread, intensity, age);
+  plasma(ctx, length * 0.55, spread * 0.6, -spread * 0.38, age * 0.22, 74, event.seed);
+  solarWind(ctx, length, spread, intensity, age, event.seed);
   ctx.restore();
 }
 
 // Vary the velocity and launch direction so the leading edge separates into wisps.
-function solarWind(ctx: Context, length: number, spread: number, intensity: number, age: number) {
-  const random = randomSequence(516);
+function solarWind(
+  ctx: Context,
+  length: number,
+  spread: number,
+  intensity: number,
+  age: number,
+  seed: number
+) {
+  const random = randomSequence(seed);
   for (let i = 0; i < 140; i++) {
     const speed = 0.28 + random() * 0.85;
     const reach = length * speed;
@@ -355,7 +354,7 @@ function solarWind(ctx: Context, length: number, spread: number, intensity: numb
   }
 }
 
-export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement) {
+export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement, scene: Scene) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => {};
 
@@ -365,6 +364,7 @@ export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement
   let width = 0;
   let height = 0;
   let scale = 1;
+  let event = scene.nextEjection();
   let frame = 0;
   let previous = 0;
   const start = performance.now();
@@ -379,8 +379,9 @@ export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement
     moveStars(ctx, stars, time, pointer);
     ctx.save();
     ctx.scale(scale, scale);
-    activeCorona(ctx, time);
-    ejection(ctx, time, width / scale, height / scale);
+    activeCorona(ctx, time, scene.loops);
+    if (time >= event.start + event.duration) event = scene.nextEjection(time);
+    drawEjection(ctx, event, time, width / scale, height / scale);
     ctx.restore();
   }
 
@@ -396,7 +397,7 @@ export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement
     ctx.scale(density, density);
     ctx.translate(width / 2, height / 2);
     scale = eclipse.clientWidth / 800;
-    stars = createStars(width, height);
+    stars = createStars(width, height, scene.starSeed);
     previous = 0;
     render(performance.now());
   }

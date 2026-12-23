@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createScene, orbitSeconds, plumeAt, randomSequence, rayAt } from '../src/lib/scene.ts';
+import {
+  attraction,
+  updateLens,
+  createScene,
+  orbitSeconds,
+  plumeAt,
+  randomSequence,
+  rayAt
+} from '../src/lib/scene.ts';
 
 test('redrawing a layer preserves its details and future eruptions', () => {
   const scene = createScene(10);
@@ -67,4 +75,34 @@ test('a plume opens gradually, reaches the edge, then fades completely', () => {
   assert.ok(at(0.7).width > at(0.2).width);
   assert.ok(at(0.99).intensity < 0.002);
   assert.equal(at(1), undefined);
+});
+
+test('the lens eases between icons and fades without snapping back to the center', () => {
+  const lens = { x: 0, y: 0, strength: 0 };
+  const target = { x: -0.5, y: -0.29 };
+  updateLens(lens, target, 90);
+  assert.ok(lens.x > target.x && lens.x < 0);
+  assert.ok(lens.strength > 0 && lens.strength < 1);
+
+  const singleStep = { x: 0, y: 0, strength: 0 };
+  updateLens(singleStep, target, 180);
+  updateLens(lens, target, 90);
+  assert.ok(Math.abs(lens.strength - singleStep.strength) < 1e-10);
+  updateLens(lens, { x: 0.5, y: -0.29 }, 450);
+  const { x, strength } = lens;
+  assert.ok(x > 0 && x < 0.5);
+  updateLens(lens, undefined, 100);
+  assert.equal(lens.x, x);
+  assert.ok(lens.strength > 0 && lens.strength < strength);
+  updateLens(lens, undefined, 1500);
+  assert.ok(lens.strength < 0.001);
+});
+
+test('stars near the rim move more than distant stars at every screen size', () => {
+  for (const radius of [140, 260, 440]) {
+    const near = attraction(radius ** 2, radius, 1);
+    const far = attraction((3 * radius) ** 2, radius, 1);
+    assert.ok(near > 3 * far && near < 1);
+    assert.equal(attraction(radius ** 2, radius, 0), 0);
+  }
 });

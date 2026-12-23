@@ -1,4 +1,5 @@
 export const orbitSeconds = 3600;
+export const initialAngle = -0.68; // Start just above two o’clock on every visit.
 // The disk spans 62.5% of the 800-unit canvas, matching the CSS silhouette.
 export const radius = 250;
 const turn = 2 * Math.PI;
@@ -39,7 +40,6 @@ export function rayAt(ray: Ray, time: number) {
 export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
   const random = randomSequence(seed);
   const nextSeed = () => Math.floor(random() * 2 ** 32);
-  const initialAngle = -0.68; // Start just above two o’clock on every visit.
 
   function nextEjection(previousEnd = 0) {
     const start = previousEnd + (previousEnd ? 16 + random() * 26 : 4 + random() * 8);
@@ -87,4 +87,23 @@ export function plumeAt(event: Ejection, time: number, width: number, height: nu
     width: 68 + reach * event.width * 2,
     intensity: event.strength * Math.sin(Math.PI * progress) ** 2
   };
+}
+
+export type Target = { x: number; y: number };
+export type Lens = Target & { strength: number };
+
+// Ease between icons and let the field relax in place on exit.
+export function updateLens(lens: Lens, target: Target | undefined, elapsed: number) {
+  const blend = 1 - Math.exp(-elapsed / 180);
+  lens.strength += ((target ? 1 : 0) - lens.strength) * blend;
+  if (target) {
+    lens.x += (target.x - lens.x) * blend;
+    lens.y += (target.y - lens.y) * blend;
+  }
+}
+
+// Displacement peaks near the limb and falls away toward the edges of the sky.
+export function attraction(distanceSquared: number, diskRadius: number, strength: number) {
+  const distance = distanceSquared / (diskRadius * diskRadius);
+  return (0.19 * strength) / (1 + distance * distance * 0.45);
 }

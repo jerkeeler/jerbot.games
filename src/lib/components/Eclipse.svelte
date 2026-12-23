@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { animateSky, drawEclipse, drawSky } from '$lib/eclipse';
-  import { createScene, orbitSeconds } from '$lib/scene';
+  import { createScene, type Target } from '$lib/scene';
+
+  export let target: Target | undefined;
 
   let sky: HTMLCanvasElement;
   let activity: HTMLCanvasElement;
@@ -12,7 +14,7 @@
     drawEclipse(eclipse, scene);
     const observer = new ResizeObserver(() => drawSky(sky, scene));
     observer.observe(sky);
-    const stop = animateSky(activity, eclipse, scene);
+    const stop = animateSky(activity, eclipse, scene, () => target);
     return () => {
       observer.disconnect();
       stop();
@@ -23,7 +25,7 @@
 <div class="space" aria-hidden="true">
   <canvas class="sky" bind:this={sky}></canvas>
   <canvas class="activity" bind:this={activity}></canvas>
-  <canvas class="eclipse" style:--orbit="{orbitSeconds}s" bind:this={eclipse}></canvas>
+  <canvas class="eclipse" bind:this={eclipse}></canvas>
 </div>
 
 <style>
@@ -52,8 +54,8 @@
 
   .activity {
     z-index: -1;
-    width: 100%;
-    height: 100%;
+    width: calc(100% + 48px);
+    height: calc(100% + 48px);
   }
 
   .space::before,
@@ -72,7 +74,15 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    canvas,
+    .space::before {
+      --distance: calc(var(--side) * var(--pull) * 0.14);
+      translate: calc(var(--pull-x) * var(--distance)) calc(var(--pull-y) * var(--distance));
+      transition: translate 650ms cubic-bezier(0.2, 0.75, 0.3, 1);
+    }
+
     .sky {
+      --distance: calc(var(--side) * var(--pull) * 0.06);
       animation: drift 50s ease-in-out infinite alternate;
     }
 

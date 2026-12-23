@@ -1,4 +1,8 @@
 import {
+  attraction,
+  updateLens,
+  type Lens,
+  type Target,
   plumeAt,
   rayAt,
   radius,
@@ -193,18 +197,25 @@ function createStars(width: number, height: number, seed: number) {
   return stars;
 }
 
-type Pointer = { x: number; y: number };
-
 function moveStars(
   ctx: Context,
   stars: ReturnType<typeof createStars>,
   time: number,
-  pointer: Pointer
+  pointer: Target,
+  lens: Lens,
+  diskRadius: number
 ) {
   for (const [i, s] of stars.entries()) {
     const angle = time * s.size * 0.0018;
-    const x = s.x * Math.cos(angle) - s.y * Math.sin(angle);
-    const y = s.x * Math.sin(angle) + s.y * Math.cos(angle);
+    let x = s.x * Math.cos(angle) - s.y * Math.sin(angle);
+    let y = s.x * Math.sin(angle) + s.y * Math.cos(angle);
+    if (lens.strength > 0.001) {
+      const dx = lens.x * diskRadius * 0.5 - x;
+      const dy = lens.y * diskRadius * 0.5 - y;
+      const pull = attraction(dx * dx + dy * dy, diskRadius, lens.strength);
+      x += dx * pull;
+      y += dy * pull;
+    }
     const distance = (x - pointer.x) ** 2 + (y - pointer.y) ** 2;
     const light = Math.max(0, 1 - distance / 18000) ** 2;
     s.light += (light - s.light) * (light > s.light ? 0.16 : 0.065);
@@ -270,7 +281,7 @@ function createCorona(seed: number) {
 
 type Corona = ReturnType<typeof createCorona>;
 
-function activeCorona(ctx: Context, time: number, scene: Scene, light: Corona) {
+function activeCorona(ctx: Context, time: number, scene: Scene, light: Corona, lens: Lens) {
   const sun = scene.initialAngle + (time * Math.PI * 2) / orbitSeconds;
   ctx.globalCompositeOperation = 'lighter';
   for (const ray of scene.rays) {
@@ -279,10 +290,17 @@ function activeCorona(ctx: Context, time: number, scene: Scene, light: Corona) {
     ctx.save();
     ctx.rotate(ray.angle);
     ctx.translate(radius, 0);
-    ctx.rotate(tilt);
+    const tangent = lens.y * Math.cos(ray.angle) - lens.x * Math.sin(ray.angle);
+    ctx.rotate(tilt + tangent * lens.strength * 0.36);
     ctx.globalAlpha = intensity * (0.85 + 0.35 * alignment);
     const texture = ray.phase > Math.PI ? light.pearl : light.silver;
-    ctx.drawImage(texture, -length * 0.16, -ray.width / 2, length * 1.16, ray.width);
+    ctx.drawImage(
+      texture,
+      -length * 0.16,
+      -ray.width / 2,
+      length * (1.16 - lens.strength * 0.14),
+      ray.width
+    );
     ctx.restore();
   }
 }
@@ -313,13 +331,19 @@ function drawEjection(
   ctx.restore();
 }
 
-export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement, scene: Scene) {
+export function animateSky(
+  canvas: HTMLCanvasElement,
+  eclipse: HTMLCanvasElement,
+  scene: Scene,
+  getTarget: () => Target | undefined
+) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => {};
 
   const light = createCorona(scene.coronaSeed);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const pointer = { x: Infinity, y: Infinity };
+  const lens = { x: 0, y: 0, strength: 0 };
   let stars: ReturnType<typeof createStars> = [];
   let width = 0;
   let height = 0;
@@ -333,13 +357,14 @@ export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement
     if (!ctx) return;
     if (!reduced.matches) frame = requestAnimationFrame(render);
     if (previous && now - previous < 32) return;
+    updateLens(lens, reduced.matches ? undefined : getTarget(), previous ? now - previous : 0);
     previous = now;
     const time = reduced.matches ? 0 : (now - start) / 1000;
     ctx.clearRect(-width / 2, -height / 2, width, height);
-    moveStars(ctx, stars, time, pointer);
+    moveStars(ctx, stars, time, pointer, lens, radius * scale);
     ctx.save();
     ctx.scale(scale, scale);
-    activeCorona(ctx, time, scene, light);
+    activeCorona(ctx, time, scene, light, lens);
     if (time >= event.start + event.duration) event = scene.nextEjection(time);
     drawEjection(ctx, event, time, width / scale, height / scale, light);
     ctx.restore();
@@ -358,14 +383,15 @@ export function animateSky(canvas: HTMLCanvasElement, eclipse: HTMLCanvasElement
     ctx.translate(width / 2, height / 2);
     scale = eclipse.clientWidth / 800;
     stars = createStars(width, height, scene.starSeed);
+    if (reduced.matches) lens.strength = 0;
     previous = 0;
     render(performance.now());
   }
 
   function illuminate(event: PointerEvent) {
     if (event.pointerType === 'touch' || reduced.matches) return;
-    pointer.x = event.clientX - width / 2;
-    pointer.y = event.clientY - height / 2;
+    pointer.x = event.clientX - window.innerWidth / 2;
+    pointer.y = event.clientY - window.innerHeight / 2;
   }
 
   function resetPointer() {

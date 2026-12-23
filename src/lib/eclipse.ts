@@ -128,25 +128,6 @@ function corona(ctx: Context) {
   ctx.stroke();
 }
 
-function prominences(ctx: Context, random: () => number) {
-  // Thin patches of the sun's red chromosphere peek through the white inner corona.
-  for (let i = 0; i < 18; i++) {
-    ctx.save();
-    ctx.rotate(random() * 2 * Math.PI);
-    ctx.translate(radius, 0);
-    const height = 2 + random() ** 2 * 7;
-    glow(ctx, height * 1.9, '#ff403487', 1.6);
-    for (let j = 0; j < 14; j++) {
-      ctx.save();
-      const y = (random() - 0.5) * height * 3;
-      ctx.translate(random() * height * Math.exp(-((y / height) ** 2)), y);
-      glow(ctx, 1 + random() * 2.5, '#ff553990');
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-}
-
 function lensedStars(ctx: Context, random: () => number) {
   // Stretch background points tangentially as they approach the limb.
   for (let i = 0; i < 160; i++) {
@@ -173,7 +154,6 @@ export function drawEclipse(canvas: HTMLCanvasElement, scene: Scene) {
   const random = randomSequence(scene.coronaSeed);
   ctx.rotate(scene.initialAngle);
   corona(ctx);
-  prominences(ctx, random);
   lensedStars(ctx, random);
 
   ctx.globalCompositeOperation = 'source-over';

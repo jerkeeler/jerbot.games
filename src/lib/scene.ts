@@ -4,6 +4,21 @@ export const initialAngle = -0.68; // Start just above two o’clock on every vi
 export const radius = 250;
 const turn = 2 * Math.PI;
 
+// Bound the pixels redrawn on each frame independently of the static layers.
+export function animationDensity(width: number, height: number, pixelRatio: number) {
+  return Math.min(pixelRatio, 1.25, Math.sqrt(1_500_000 / (width * height)));
+}
+
+export type StarField = { width: number; height: number; diskRadius: number };
+
+export function starVisible(field: StarField, x: number, y: number, stretch: number) {
+  // Include the widest halo so a stretched star fades naturally across the rim.
+  const margin = 6 * (1 + stretch);
+  if (Math.abs(x) > field.width / 2 + margin || Math.abs(y) > field.height / 2 + margin)
+    return false;
+  return x * x + y * y >= (field.diskRadius - margin) ** 2;
+}
+
 // Replay the same details on each frame and resize without sharing state between layers.
 export function randomSequence(seed: number) {
   return () => {

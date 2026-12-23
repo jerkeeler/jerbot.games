@@ -85,7 +85,7 @@
     style:--warp-duration="{warpDuration}ms"
     class:warping={destination}
   >
-    <Eclipse target={active} />
+    <Eclipse target={active} warping={!!destination} />
     <nav aria-label="Social links">
       {#each links as link}
         <Logo

@@ -1,3 +1,5 @@
+import { animationDensity } from './scene.ts';
+
 export const warpDuration = 450;
 
 export function shouldWarp(event: MouseEvent, reducedMotion: boolean) {
@@ -91,7 +93,7 @@ export function startWarp(
   const x = bounds.left + bounds.width / 2;
   const y = bounds.top + bounds.height / 2;
   const extent = Math.hypot(width, height) / 2;
-  const density = Math.min(window.devicePixelRatio, 2, Math.sqrt(2_000_000 / (width * height)));
+  const density = animationDensity(width, height, window.devicePixelRatio);
   canvas.width = width * density;
   canvas.height = height * density;
   const ctx = canvas.getContext('2d');

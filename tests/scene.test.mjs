@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  animationDensity,
   attraction,
+  starVisible,
   updateGravity,
   updateLens,
   createScene,
@@ -10,6 +12,30 @@ import {
   randomSequence,
   rayAt
 } from '../src/lib/scene.ts';
+
+test('animated canvases cap mobile density and large display pixel counts', () => {
+  assert.equal(animationDensity(390, 844, 3), 1.25);
+  assert.equal(animationDensity(800, 600, 1), 1);
+  for (const [width, height] of [
+    [1440, 900],
+    [3840, 2160],
+    [844, 390]
+  ]) {
+    const scale = animationDensity(width, height, 2);
+    assert.ok(Math.floor(width * scale) * Math.floor(height * scale) <= 1_500_000);
+  }
+});
+
+test('stars skip hidden pixels while their stretched halos can cross the rim and screen edges', () => {
+  const field = { width: 400, height: 800, diskRadius: 150 };
+  assert.ok(!starVisible(field, 0, 0, 2));
+  assert.ok(!starVisible(field, 0, -135, 0));
+  assert.ok(starVisible(field, 0, -135, 2));
+  assert.ok(starVisible(field, 120, 90, 0));
+  assert.ok(!starVisible(field, -210, 50, 0));
+  assert.ok(starVisible(field, -210, 50, 1));
+  assert.ok(!starVisible(field, 0, 420, 2));
+});
 
 test('cursor gravity pulls inward within the former light radius and never exceeds 10px', () => {
   for (let distance = 0; distance <= 150; distance++) {

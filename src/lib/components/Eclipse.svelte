@@ -4,6 +4,7 @@
   import { createScene, type Target } from '$lib/scene';
 
   export let target: Target | undefined;
+  export let warping: boolean;
 
   let sky: HTMLCanvasElement;
   let activity: HTMLCanvasElement;
@@ -11,12 +12,30 @@
 
   onMount(() => {
     const scene = createScene();
-    drawEclipse(eclipse, scene);
-    const observer = new ResizeObserver(() => drawSky(sky, scene));
+    let skyFrame = 0;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === eclipse) {
+          drawEclipse(eclipse, scene);
+          continue;
+        }
+        // Let the eclipse paint before filling the distant dust and stars.
+        cancelAnimationFrame(skyFrame);
+        skyFrame = requestAnimationFrame(() => drawSky(sky, scene));
+      }
+    });
     observer.observe(sky);
-    const stop = animateSky(activity, eclipse, scene, () => target);
+    observer.observe(eclipse);
+    const stop = animateSky(
+      activity,
+      eclipse,
+      scene,
+      () => target,
+      () => warping
+    );
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(skyFrame);
       stop();
     };
   });

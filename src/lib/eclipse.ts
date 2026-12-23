@@ -1,5 +1,8 @@
 import {
+  animationDensity,
   attraction,
+  starVisible,
+  type StarField,
   updateGravity,
   updateLens,
   type Lens,
@@ -165,8 +168,10 @@ export function drawEclipse(canvas: HTMLCanvasElement, scene: Scene) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  canvas.width = canvas.height = 1600;
-  ctx.scale(2, 2);
+  const size = Math.min(1600, canvas.clientWidth * 2);
+  if (!size || (canvas.width === size && canvas.height === size)) return;
+  canvas.width = canvas.height = size;
+  ctx.scale(size / 800, size / 800);
   ctx.translate(400, 400);
   const random = randomSequence(scene.coronaSeed);
   ctx.rotate(scene.initialAngle);
@@ -192,7 +197,7 @@ export function drawEclipse(canvas: HTMLCanvasElement, scene: Scene) {
   glow(ctx, 42, '#ffce9288', 0.02);
 }
 
-function createStars(width: number, height: number, seed: number) {
+function createStars({ width, height }: StarField, seed: number) {
   const random = randomSequence(seed);
   const extent = Math.hypot(width, height) / 2;
   const stars = [];
@@ -217,12 +222,16 @@ function moveStars(
   elapsed: number,
   pointer: Target,
   lens: Lens,
-  diskRadius: number
+  field: StarField
 ) {
-  for (const [i, s] of stars.entries()) {
+  const { diskRadius } = field;
+  for (let i = 0; i < stars.length; i++) {
+    const s = stars[i];
     const angle = time * s.size * 0.0018;
-    let x = s.x * Math.cos(angle) - s.y * Math.sin(angle);
-    let y = s.x * Math.sin(angle) + s.y * Math.cos(angle);
+    const cosine = Math.cos(angle);
+    const sine = Math.sin(angle);
+    let x = s.x * cosine - s.y * sine;
+    let y = s.x * sine + s.y * cosine;
     let stretch = 0;
     let direction = 0;
     if (lens.strength > 0.001) {
@@ -235,8 +244,11 @@ function moveStars(
       y += dy * pull;
     }
     updateGravity(s.offset, pointer.x - x, pointer.y - y, elapsed);
+    x += s.offset.x;
+    y += s.offset.y;
+    if (!starVisible(field, x, y, stretch)) continue;
     ctx.globalAlpha = 0.74 + 0.23 * Math.sin(i * 7 + time * (0.35 + s.size * 0.4));
-    star(ctx, x + s.offset.x, y + s.offset.y, s.size, s.color, stretch, direction);
+    star(ctx, x, y, s.size, s.color, stretch, direction);
   }
   ctx.globalAlpha = 1;
 }
@@ -245,8 +257,8 @@ function moveStars(
 // curving field, with a soft falloff both across and along the streamer.
 function streamer(random: () => number, color: [number, number, number]) {
   const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 256;
+  canvas.width = 256;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
@@ -342,7 +354,8 @@ export function animateSky(
   canvas: HTMLCanvasElement,
   eclipse: HTMLCanvasElement,
   scene: Scene,
-  getTarget: () => Target | undefined
+  getTarget: () => Target | undefined,
+  isWarping: () => boolean
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => {};
@@ -352,9 +365,8 @@ export function animateSky(
   const pointer = { x: Infinity, y: Infinity };
   const lens = { x: 0, y: 0, strength: 0 };
   let stars: ReturnType<typeof createStars> = [];
-  let width = 0;
-  let height = 0;
-  let scale = 1;
+  let field: StarField;
+  let lastPointerMove = -Infinity;
   let event = scene.nextEjection();
   let frame = 0;
   let previous = 0;
@@ -363,13 +375,18 @@ export function animateSky(
   function render(now: number) {
     if (!ctx) return;
     if (!reduced.matches) frame = requestAnimationFrame(render);
-    if (previous && now - previous < 32) return;
+    // Warp scales the last sky frame. Use 20 fps at rest and 30 during interaction.
+    const target = getTarget();
+    const interactive = target || lens.strength > 0.001 || now - lastPointerMove < 1000;
+    if (previous && (isWarping() || now - previous < (interactive ? 32 : 48))) return;
     const elapsed = previous ? now - previous : 0;
-    updateLens(lens, reduced.matches ? undefined : getTarget(), elapsed);
+    updateLens(lens, reduced.matches ? undefined : target, elapsed);
     previous = now;
     const time = reduced.matches ? 0 : (now - start) / 1000;
+    const { width, height, diskRadius } = field;
+    const scale = diskRadius / radius;
     ctx.clearRect(-width / 2, -height / 2, width, height);
-    moveStars(ctx, stars, time, elapsed, pointer, lens, radius * scale);
+    moveStars(ctx, stars, time, elapsed, pointer, lens, field);
     ctx.save();
     ctx.scale(scale, scale);
     activeCorona(ctx, time, scene, light, lens);
@@ -381,16 +398,15 @@ export function animateSky(
   function resize() {
     if (!ctx) return;
     cancelAnimationFrame(frame);
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
+    const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
-    const density = Math.min(window.devicePixelRatio, 2, Math.sqrt(2_000_000 / (width * height)));
+    const density = animationDensity(width, height, window.devicePixelRatio);
     canvas.width = width * density;
     canvas.height = height * density;
     ctx.scale(density, density);
     ctx.translate(width / 2, height / 2);
-    scale = eclipse.clientWidth / 800;
-    stars = createStars(width, height, scene.starSeed);
+    field = { width, height, diskRadius: (radius * eclipse.clientWidth) / 800 };
+    stars = createStars(field, scene.starSeed);
     if (reduced.matches) {
       lens.strength = 0;
       resetPointer();
@@ -401,6 +417,7 @@ export function animateSky(
 
   function trackPointer(event: PointerEvent) {
     if (event.pointerType === 'touch' || reduced.matches) return;
+    lastPointerMove = performance.now();
     pointer.x = event.clientX - window.innerWidth / 2;
     pointer.y = event.clientY - window.innerHeight / 2;
   }

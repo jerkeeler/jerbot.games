@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { shouldWarp, startWarp, warpDuration } from '$lib/warp';
   import Eclipse from '$lib/components/Eclipse.svelte';
   import Logo from '$lib/components/Logo.svelte';
   import discord from '$lib/assets/icons/discord.svg';
@@ -37,32 +39,76 @@
   type Link = (typeof links)[number];
   let hovered: Link | undefined;
   let focused: Link | undefined;
-  $: active = hovered ?? focused;
+  let stage: HTMLDivElement;
+  let trails: HTMLCanvasElement;
+  let destination: Link | undefined;
+  let stopWarp: (() => void) | undefined;
+  $: active = destination ?? hovered ?? focused;
+
+  function navigate(event: MouseEvent, link: Link) {
+    if (!shouldWarp(event, window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    event.preventDefault();
+    if (destination) return;
+    destination = link;
+    stopWarp = startWarp(
+      stage,
+      trails,
+      event.currentTarget as HTMLAnchorElement,
+      link.color,
+      reset
+    );
+  }
+
+  function reset() {
+    stopWarp?.();
+    stopWarp = undefined;
+    destination = undefined;
+    hovered = undefined;
+  }
+
+  onDestroy(reset);
 </script>
 
+<svelte:window on:pagehide={reset} />
+
 <main
-  class="relative grid min-h-screen place-items-center bg-black"
+  class="relative min-h-screen overflow-hidden bg-black"
   class:pulling={active}
   style:--orbit="{orbitSeconds}s"
   style:--sun="{initialAngle}rad"
   style:--pull-x={String(active?.x ?? 0)}
   style:--pull-y={String(active?.y ?? 0)}
 >
-  <Eclipse target={active} />
-  <nav aria-label="Social links">
-    {#each links as link}
-      <Logo
-        {...link}
-        active={active === link}
-        on:pointerenter={(event) => {
-          if (event.pointerType !== 'touch') hovered = link;
-        }}
-        on:pointerleave={() => (hovered = undefined)}
-        on:focus={() => (focused = link)}
-        on:blur={() => (focused = undefined)}
-      />
-    {/each}
-  </nav>
+  <div
+    bind:this={stage}
+    class="absolute inset-0 grid place-items-center"
+    style:--warp-duration="{warpDuration}ms"
+    class:warping={destination}
+  >
+    <Eclipse target={active} />
+    <nav aria-label="Social links">
+      {#each links as link}
+        <Logo
+          {...link}
+          active={active === link}
+          on:click={(event) => navigate(event, link)}
+          on:pointerenter={(event) => {
+            if (event.pointerType !== 'touch') hovered = link;
+          }}
+          on:pointerleave={() => (hovered = undefined)}
+          on:focus={() => (focused = link)}
+          on:blur={() => (focused = undefined)}
+        />
+      {/each}
+    </nav>
+  </div>
+  <canvas
+    aria-hidden="true"
+    bind:this={trails}
+    width="0"
+    height="0"
+    class="pointer-events-none absolute inset-0 h-full w-full"
+  ></canvas>
 </main>
 
 <style>

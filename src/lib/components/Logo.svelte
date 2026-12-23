@@ -15,6 +15,7 @@
   style:--x={String(x)}
   style:--y={String(y)}
   style:--brand={color}
+  on:click
   on:pointerenter
   on:pointerleave
   on:focus
@@ -72,6 +73,21 @@
 
     .active span {
       transform: scale(1.12);
+    }
+
+    :global(.warping) a:not(.active) {
+      transition: opacity 160ms ease-in;
+      opacity: 0;
+    }
+
+    :global(.warping) .active {
+      filter: none;
+      transition: filter 140ms ease-out;
+    }
+
+    :global(.warping) .active span {
+      transition: transform var(--warp-duration) cubic-bezier(0.65, 0, 1, 0.5);
+      transform: scale(8);
     }
 
     span::before {

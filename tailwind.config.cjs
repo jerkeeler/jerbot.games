@@ -1,5 +1,4 @@
 const typography = require('@tailwindcss/typography');
-const forms = require('@tailwindcss/forms');
 
 /** @type {import('tailwindcss').Config}*/
 const config = {
@@ -9,7 +8,7 @@ const config = {
     extend: {}
   },
 
-  plugins: [forms, typography]
+  plugins: [typography]
 };
 
 module.exports = config;

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createScene, flight, orbitSeconds, radius, randomSequence } from '../src/lib/scene.ts';
+import {
+  advanceJet,
+  createScene,
+  flight,
+  orbitSeconds,
+  radius,
+  randomSequence
+} from '../src/lib/scene.ts';
 
 test('redrawing a layer preserves its details and future eruptions', () => {
   const scene = createScene(10);
@@ -43,8 +50,8 @@ test('eruptions vary and stay near the slowly moving sun without overlapping', (
 });
 
 test('slower particles rise from the surface, turn around and land first', () => {
-  const slow = { launch: 0.1, speed: 0.5, drift: 0.2 };
-  const at = (time) => flight(slow, time, 60, 40);
+  const slow = { launch: 0.1, speed: 0.5, outward: 0.8, sideways: 0.6 };
+  const at = (time) => flight(slow, time, 60);
   assert.equal(at(0), undefined);
   const rising = at(0.18);
   const peak = at(0.26);
@@ -54,5 +61,37 @@ test('slower particles rise from the surface, turn around and land first', () =>
   const landing = at(0.419999);
   assert.ok(Math.abs(Math.hypot(radius + landing.x, landing.y) - radius) < 0.001);
   assert.equal(at(0.43), undefined);
-  assert.ok(flight({ ...slow, speed: 1 }, 0.43, 60, 40).x > 0);
+  assert.ok(flight({ ...slow, speed: 1 }, 0.43, 60).x > 0);
+});
+
+test('each jet changes direction only between bursts', () => {
+  const scene = createScene(26);
+  for (const jet of scene.jets) {
+    const start = (1.1 - jet.phase) * jet.duration;
+    advanceJet(jet, start);
+    const first = jet.particles;
+    assert.ok(first.length >= 50 && first.length <= 60);
+    advanceJet(jet, start + jet.duration / 2);
+    assert.equal(jet.particles, first);
+    advanceJet(jet, start + jet.duration);
+    assert.notEqual(jet.particles[0].sideways, first[0].sideways);
+  }
+});
+
+test('sparks fan out in both directions and return to the curved rim', () => {
+  const scene = createScene(26);
+  for (const jet of scene.jets) advanceJet(jet, 0);
+  const bursts = [...scene.jets, scene.nextEjection()];
+  const directions = [];
+  for (const { particles } of bursts) {
+    const angles = particles.map((p) => Math.atan2(p.sideways, p.outward));
+    directions.push(...angles);
+    assert.ok(Math.max(...angles) - Math.min(...angles) > 0.2);
+    for (const p of particles) {
+      assert.ok(p.outward > 0);
+      const landing = flight(p, p.launch + 0.64 * p.speed - 1e-7, 92);
+      assert.ok(Math.abs(Math.hypot(radius + landing.x, landing.y) - radius) < 0.001);
+    }
+  }
+  assert.ok(Math.min(...directions) < -1 && Math.max(...directions) > 1);
 });

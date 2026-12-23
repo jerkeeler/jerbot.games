@@ -11,26 +11,33 @@ export function randomSequence(seed: number) {
   };
 }
 
-function particles(random: () => number, count: number) {
-  return Array.from({ length: count }, () => ({
-    launch: random() * 0.36,
-    speed: 0.48 + random() * 0.52,
-    drift: random() - 0.5
-  }));
+// Tilt is measured from the outward normal. Keep the fan in the outward hemisphere.
+function burst(random: () => number, count: number) {
+  const tilt = (random() - 0.5) * 2.2;
+  const spread = 0.14 + random() * 0.32;
+  const particles = Array.from({ length: count }, () => {
+    const angle = tilt + (random() * 2 - 1) * spread;
+    return {
+      launch: random() * 0.36,
+      speed: 0.55 + random() * 0.45,
+      outward: Math.cos(angle),
+      sideways: Math.sin(angle)
+    };
+  });
+  return { tilt, particles };
 }
 
-export type Particle = ReturnType<typeof particles>[number];
+export type Particle = ReturnType<typeof burst>['particles'][number];
 
-// Radial gravity reverses the outward velocity while tangential motion continues.
-export function flight(particle: Particle, progress: number, height: number, lean: number) {
+// Track height above the curved rim separately from travel along it.
+export function flight(particle: Particle, progress: number, height: number) {
   const t = (progress - particle.launch) / 0.64;
   if (t <= 0 || t >= particle.speed) return;
-  const altitude = 4 * height * t * (particle.speed - t);
-  const y = (lean + particle.drift * height) * t;
-  const surface = Math.sqrt(radius ** 2 - y ** 2) - radius;
+  const altitude = 4 * height * particle.outward * t * (particle.speed - t);
+  const angle = (4 * height * particle.sideways * t * particle.speed) / radius;
   return {
-    x: surface + altitude,
-    y,
+    x: (radius + altitude) * Math.cos(angle) - radius,
+    y: (radius + altitude) * Math.sin(angle),
     brightness: Math.sin((Math.PI * t) / particle.speed)
   };
 }
@@ -44,10 +51,11 @@ export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
     angle: initialAngle + ((i + random()) * turn) / count,
     phase: random(),
     duration: 8 + random() * 11,
-    height: 12 + random() * 23,
-    lean: (random() - 0.5) * 48,
+    height: 16 + random() * 28,
     warm: random() < 0.65,
-    particles: particles(random, 42)
+    seed: nextSeed(),
+    cycle: -1,
+    particles: [] as Particle[]
   }));
 
   function nextEjection(previousEnd = 0) {
@@ -59,8 +67,7 @@ export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
       angle: sunAngle + (random() - 0.5) * 1.8,
       spread: 4 + random() * 4,
       strength: 0.72 + random() * 0.4,
-      lean: random() < 0.5 ? 1 : -1,
-      particles: particles(random, 180),
+      ...burst(random, 220),
       seed: nextSeed()
     };
   }
@@ -79,3 +86,15 @@ export function createScene(seed = Math.floor(Math.random() * 2 ** 32)) {
 
 export type Scene = ReturnType<typeof createScene>;
 export type Ejection = ReturnType<Scene['nextEjection']>;
+
+// Refresh each jet only between bursts, when all its particles have landed.
+export function advanceJet(jet: Scene['jets'][number], time: number) {
+  const elapsed = time / jet.duration + jet.phase;
+  const cycle = Math.floor(elapsed);
+  if (jet.cycle !== cycle) {
+    const random = randomSequence(jet.seed + cycle);
+    jet.particles = burst(random, 50 + Math.floor(random() * 11)).particles;
+    jet.cycle = cycle;
+  }
+  return elapsed - cycle;
+}

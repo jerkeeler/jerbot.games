@@ -1,4 +1,12 @@
-import { flight, radius, randomSequence, type Scene, type Ejection, type Particle } from './scene';
+import {
+  advanceJet,
+  flight,
+  radius,
+  randomSequence,
+  type Scene,
+  type Ejection,
+  type Particle
+} from './scene';
 
 type Context = CanvasRenderingContext2D;
 
@@ -241,18 +249,12 @@ function moveStars(
 }
 
 // Trace only the recent path. Each particle rises from one point before falling back.
-function drawJet(
-  ctx: Context,
-  particles: Particle[],
-  progress: number,
-  height: number,
-  lean: number
-) {
+function drawJet(ctx: Context, particles: Particle[], progress: number, height: number) {
   const trail = 0.065;
   for (const particle of particles) {
-    const head = flight(particle, progress, height, lean);
+    const head = flight(particle, progress, height);
     if (!head) continue;
-    const tail = flight(particle, progress - trail, height, lean);
+    const tail = flight(particle, progress - trail, height);
     ctx.globalAlpha = head.brightness * 0.14;
     ctx.beginPath();
     ctx.moveTo(tail?.x ?? 0, tail?.y ?? 0);
@@ -266,14 +268,14 @@ function activeCorona(ctx: Context, time: number, jets: Scene['jets']) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const jet of jets) {
-    const progress = (time / jet.duration + jet.phase) % 1;
+    const progress = advanceJet(jet, time);
     ctx.save();
     ctx.rotate(jet.angle);
     ctx.translate(radius - 1, 0);
     ctx.strokeStyle = ctx.fillStyle = jet.warm ? '#ff9a68' : '#ce95ff';
     ctx.globalAlpha = Math.sin(Math.PI * progress) ** 2 * 0.17;
     glow(ctx, jet.height + 8, jet.warm ? '#ff7841' : '#cc91ff');
-    drawJet(ctx, jet.particles, progress, jet.height, jet.lean);
+    drawJet(ctx, jet.particles, progress, jet.height);
     ctx.restore();
   }
   ctx.restore();
@@ -283,21 +285,25 @@ function drawEjection(ctx: Context, event: Ejection, time: number, width: number
   const age = time - event.start;
   if (age < 0) return;
   const progress = age / event.duration;
-  const { angle } = event;
-  const edge = Math.min(width / Math.abs(Math.cos(angle)), height / Math.abs(Math.sin(angle))) / 2;
-  const travel = (edge - radius) * progress ** 1.65;
+  const { angle, tilt } = event;
+  // Measure the distance to the viewport edge along the escaping plume.
+  const dx = Math.cos(angle + tilt);
+  const dy = Math.sin(angle + tilt);
+  const edgeX = (width / 2 - Math.sign(dx) * radius * Math.cos(angle)) / Math.abs(dx);
+  const edgeY = (height / 2 - Math.sign(dy) * radius * Math.sin(angle)) / Math.abs(dy);
+  const travel = Math.min(edgeX, edgeY) * progress ** 1.65;
   const length = 24 + travel * 2.3;
   const spread = 12 + Math.sqrt(travel) * event.spread;
   const intensity = event.strength * Math.sin(Math.PI * progress) ** 2;
   ctx.save();
   ctx.rotate(angle);
   ctx.translate(radius - 4, 0);
-  ctx.scale(1, event.lean);
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = intensity * 0.41;
   glow(ctx, 98, '#ff6d27');
   ctx.strokeStyle = ctx.fillStyle = '#ff9958';
-  drawJet(ctx, event.particles, progress, 65 * event.strength, -10 * event.spread);
+  drawJet(ctx, event.particles, progress, 82 * event.strength);
+  ctx.rotate(tilt);
   solarWind(ctx, length, spread, intensity, age, event.seed);
   ctx.restore();
 }
@@ -333,7 +339,7 @@ function solarWind(
     ctx.stroke();
 
     ctx.fillStyle = i % 3 ? '#ff9958' : '#ffdc91';
-    for (let j = 0; j < 7; j++) {
+    for (let j = 0; j < 9; j++) {
       const t = random();
       const u = 1 - t;
       const y = u ** 3 * root + 3 * u * t * (u * bend + t * (tip - bend)) + t ** 3 * tip;

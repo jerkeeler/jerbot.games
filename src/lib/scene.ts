@@ -105,5 +105,5 @@ export function updateLens(lens: Lens, target: Target | undefined, elapsed: numb
 // Displacement peaks near the limb and falls away toward the edges of the sky.
 export function attraction(distanceSquared: number, diskRadius: number, strength: number) {
   const distance = distanceSquared / (diskRadius * diskRadius);
-  return (0.19 * strength) / (1 + distance * distance * 0.45);
+  return (0.19 * strength) / (1 + distance * distance * 0.29);
 }

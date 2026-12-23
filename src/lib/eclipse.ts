@@ -25,9 +25,21 @@ function glow(ctx: Context, radius: number, color: string, aspect = 1) {
   ctx.restore();
 }
 
-function star(ctx: Context, x: number, y: number, size: number, color: string) {
+function star(
+  ctx: Context,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  stretch = 0,
+  direction = 0
+) {
   ctx.save();
   ctx.translate(x, y);
+  if (stretch > 0) {
+    ctx.rotate(direction);
+    ctx.scale(1 + stretch, 1);
+  }
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(0, 0, size, 0, Math.PI * 2);
@@ -135,9 +147,9 @@ function corona(ctx: Context) {
 function lensedStars(ctx: Context, random: () => number) {
   // Stretch background points tangentially as they approach the limb.
   for (let i = 0; i < 160; i++) {
-    const distance = 6 + random() ** 2 * 95;
+    const distance = 6 + random() ** 2 * 116;
     const angle = random() * 2 * Math.PI;
-    const arc = (random() ** 3 * 0.65 + 0.02) / distance;
+    const arc = (random() ** 3 * 0.89 + 0.031) / distance;
     ctx.strokeStyle = i % 5 ? '#b3caff' : '#ffb075';
     ctx.globalAlpha = 0.08 + random() * 0.24;
     ctx.lineWidth = 0.35 + random() * 0.6;
@@ -209,10 +221,14 @@ function moveStars(
     const angle = time * s.size * 0.0018;
     let x = s.x * Math.cos(angle) - s.y * Math.sin(angle);
     let y = s.x * Math.sin(angle) + s.y * Math.cos(angle);
+    let stretch = 0;
+    let direction = 0;
     if (lens.strength > 0.001) {
       const dx = lens.x * diskRadius * 0.5 - x;
       const dy = lens.y * diskRadius * 0.5 - y;
       const pull = attraction(dx * dx + dy * dy, diskRadius, lens.strength);
+      stretch = pull * 14;
+      direction = Math.atan2(dy, dx);
       x += dx * pull;
       y += dy * pull;
     }
@@ -221,7 +237,7 @@ function moveStars(
     s.light += (light - s.light) * (light > s.light ? 0.16 : 0.065);
     const twinkle = 0.74 + 0.23 * Math.sin(i * 7 + time * (0.35 + s.size * 0.4));
     ctx.globalAlpha = Math.min(1, twinkle + s.light);
-    star(ctx, x, y, s.size, s.color);
+    star(ctx, x, y, s.size, s.color, stretch, direction);
     if (s.light > 0.02) {
       ctx.save();
       ctx.translate(x, y);

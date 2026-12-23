@@ -45,8 +45,8 @@
   class:pulling={active}
   style:--orbit="{orbitSeconds}s"
   style:--sun="{initialAngle}rad"
-  style:--pull-x={active?.x ?? 0}
-  style:--pull-y={active?.y ?? 0}
+  style:--pull-x={String(active?.x ?? 0)}
+  style:--pull-y={String(active?.y ?? 0)}
 >
   <Eclipse target={active} />
   <nav aria-label="Social links">

@@ -12,8 +12,8 @@
   {href}
   aria-label={name}
   class:active
-  style:--x={x}
-  style:--y={y}
+  style:--x={String(x)}
+  style:--y={String(y)}
   style:--brand={color}
   on:pointerenter
   on:pointerleave

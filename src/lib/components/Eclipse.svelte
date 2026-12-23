@@ -1,31 +1,27 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { drawEclipse, drawSky } from '$lib/eclipse';
+  import { animateSky, drawEclipse, drawSky, orbitSeconds } from '$lib/eclipse';
 
   let sky: HTMLCanvasElement;
+  let activity: HTMLCanvasElement;
   let eclipse: HTMLCanvasElement;
 
   onMount(() => {
     drawEclipse(eclipse);
     const observer = new ResizeObserver(() => drawSky(sky));
     observer.observe(sky);
-    return () => observer.disconnect();
+    const stop = animateSky(activity, eclipse);
+    return () => {
+      observer.disconnect();
+      stop();
+    };
   });
-
-  function followPointer(event: PointerEvent) {
-    if (event.pointerType === 'touch') return;
-    const x = event.clientX / window.innerWidth - 0.5;
-    const y = event.clientY / window.innerHeight - 0.5;
-    sky.style.setProperty('--offset', `${-x * 24}px ${-y * 16}px`);
-    eclipse.style.setProperty('--angle', `${(x + y) * 5}deg`);
-  }
 </script>
-
-<svelte:window on:pointermove={followPointer} />
 
 <div class="space" aria-hidden="true">
   <canvas class="sky" bind:this={sky}></canvas>
-  <canvas class="eclipse" bind:this={eclipse}></canvas>
+  <canvas class="activity" bind:this={activity}></canvas>
+  <canvas class="eclipse" style:--orbit="{orbitSeconds}s" bind:this={eclipse}></canvas>
 </div>
 
 <style>
@@ -47,9 +43,15 @@
   }
 
   .sky {
-    z-index: -1;
+    z-index: -2;
     width: calc(100% + 80px);
     height: calc(100% + 64px);
+  }
+
+  .activity {
+    z-index: -1;
+    width: 100%;
+    height: 100%;
   }
 
   .space::before,
@@ -69,17 +71,13 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .sky {
-      translate: var(--offset, 0px 0px);
       animation: drift 50s ease-in-out infinite alternate;
-      transition: translate 1.2s ease-out;
     }
 
     .eclipse {
-      rotate: var(--angle, 0deg);
       animation:
-        sunrise 24s ease-in-out infinite alternate,
+        orbit var(--orbit) linear infinite,
         radiance 9s ease-in-out infinite alternate;
-      transition: rotate 1.5s ease-out;
     }
   }
 
@@ -101,12 +99,9 @@
     }
   }
 
-  @keyframes sunrise {
-    from {
-      transform: rotate(-3deg);
-    }
+  @keyframes orbit {
     to {
-      transform: rotate(3deg);
+      transform: rotate(1turn);
     }
   }
 </style>
